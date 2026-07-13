@@ -181,15 +181,13 @@ function App() {
   ] as const;
 
     const permissions = usePermissions(discordId);
-  // Staff OC Autoselect Safety: clear stale OC selection
+  // Staff OC Autoselect Safety: only clear stale OC selection for pure staff accounts
+  // Staff members who also have OCs (like Kris) should keep their selection
   useEffect(() => {
     if (permissions?.is_staff) {
       setHasLoyalCompanion(true);
     }
-
-    if (permissions?.is_staff && selectedCharacterId) {
-      setSelectedCharacterId("");
-    }
+    // Removed: do NOT clear selectedCharacterId for staff — staff can have OCs too
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [permissions?.is_staff]);
 
@@ -343,12 +341,9 @@ function rememberPermissionsForSelectionSafety(data: any) {
 }
 
 function shouldAutoSelectOc() {
-  if (typeof window === "undefined") return false;
-  const permissions = (window as any).__railboundPermissions;
-
-  if (!permissions || permissions.is_staff === undefined) return false;
-
-  return permissions.is_staff !== true;
+  // Always allow auto-select — staff can have OCs too.
+  // The old restriction (return false for staff) caused staff OCs to never auto-populate.
+  return true;
 }
 
 function canUseTab(permissions: any, tab: Tab) {

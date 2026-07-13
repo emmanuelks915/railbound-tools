@@ -39,7 +39,8 @@ def _log(sb, event_type: str, label: str, staff_id: int, character: dict[str, An
 @router.get("/options")
 def maintenance_options(actor_discord_id: int | None = Depends(actor_from_header)):
     _staff(actor_discord_id); sb = get_supabase(); gid = get_guild_id()
-    characters = _as_list(sb.table("characters").select("character_id,name,user_id,is_active").eq("guild_id", gid).eq("is_active", True).order("name", desc=False).limit(1000).execute())
+    # No is_active filter — staff need to see and act on all OCs including newly registered ones
+    characters = _as_list(sb.table("characters").select("character_id,name,user_id,is_active").eq("guild_id", gid).order("name", desc=False).limit(1000).execute())
     skills = _safe_rows(sb.table("skill_definitions").select("skill_key,name,tree,tier,cost,is_active").eq("guild_id", gid).order("tree", desc=False).order("tier", desc=False).order("name", desc=False).limit(2500))
     traits = _safe_rows(sb.table("traits").select("trait_id,slug,name,tier,cost,category,is_active").eq("guild_id", gid).order("tier", desc=False).order("name", desc=False).limit(2500))
     return {"characters": characters, "skills": skills, "traits": traits}
