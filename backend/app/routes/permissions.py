@@ -20,6 +20,7 @@ PLAYER_TABS = [
     "register",
     "registry",
     "skills",
+    "crafting",
     "shops",
     "rp",
     "missions",
