@@ -4,6 +4,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app.permissions import is_staff
 from app.security import actor_from_header
 from app.services import get_guild_id, sb_data
 from app.supabase_client import get_supabase
@@ -120,22 +121,46 @@ def get_character_blueprints(
     """
     guild_id = get_guild_id()
 
-    # Verify the character belongs to this actor (or actor is staff)
-    char_rows = _safe_rows(
-        sb.table("characters")
-        .select("character_id,discord_user_id,name")
-        .eq("character_id", character_id)
-        .eq("guild_id", guild_id)
-        .limit(1)
-    )
-    if not char_rows:
+    # Load character — try guild-scoped first, then unscoped (mirrors inventory.py)
+    char = None
+    for column in ("character_id", "id"):
+        rows = _safe_rows(
+            sb.table("characters")
+            .select("*")
+            .eq("guild_id", guild_id)
+            .eq(column, character_id)
+            .limit(1)
+        )
+        if rows:
+            char = rows[0]
+            break
+        rows = _safe_rows(
+            sb.table("characters")
+            .select("*")
+            .eq(column, character_id)
+            .limit(1)
+        )
+        if rows:
+            char = rows[0]
+            break
+
+    if not char:
         raise HTTPException(status_code=404, detail="Character not found.")
 
-    char = char_rows[0]
-    actor_discord_id = str(actor.get("discord_id") or actor.get("discord_user_id") or "")
-    char_discord_id = str(char.get("discord_user_id") or char.get("discord_id") or "")
+    # Ownership check — try all possible discord id column names
+    actor_discord_id = str(actor) if isinstance(actor, int) else str(
+        actor.get("discord_id") or actor.get("discord_user_id") or actor.get("id") or ""
+    )
+    char_owner_id = str(
+        char.get("user_id")
+        or char.get("discord_id")
+        or char.get("owner_discord_id")
+        or char.get("player_discord_id")
+        or ""
+    )
 
-    if actor_discord_id != char_discord_id and not actor.get("is_staff"):
+    actor_is_staff = is_staff(int(actor_discord_id)) if actor_discord_id.isdigit() else False
+    if actor_discord_id != char_owner_id and not actor_is_staff:
         raise HTTPException(status_code=403, detail="You can only view your own blueprints.")
 
     # Fetch character's blueprint assignments
