@@ -9,6 +9,7 @@ from app.routes import (
     characters,
     combat,
     crafting,
+    wills,
     dashboard,
     inventory,
     skills,
@@ -85,6 +86,7 @@ app.include_router(weather.router)
 app.include_router(weather_cron.router)
 app.include_router(staff_tasks.router)
 app.include_router(crafting.router)
+app.include_router(wills.router)
 app.include_router(weapon_status.router)
 
 

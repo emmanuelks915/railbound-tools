@@ -1391,7 +1391,7 @@ function OCDashboard({ discordId, selectedCharacterId, setSelectedCharacterId, j
   const [skillRequests, setSkillRequests] = useState<any[]>([]);
   const [message, setMessage] = useState("");
 
-  const [ocDashTab, setOcDashTab] = useState<"overview" | "weapons">("overview");
+  const [ocDashTab, setOcDashTab] = useState<"overview" | "weapons" | "will">("overview");
 
   async function load() {
     if (!selectedCharacterId) return;
@@ -1475,6 +1475,7 @@ return (
         {([
           { id: "overview", label: "📋 Overview" },
           { id: "weapons",  label: "🔫 Weapons" },
+          { id: "will",     label: "📜 Will" },
         ] as const).map((t) => (
           <button key={t.id} onClick={() => setOcDashTab(t.id)}
             className={ocDashTab === t.id ? "" : "ghost"}
@@ -1623,10 +1624,264 @@ return (
         <WeaponTracker discordId={discordId} characterId={selectedCharacterId} />
       )}
 
+      {/* Will tab */}
+      {ocDashTab === "will" && (
+        <WillPanel discordId={discordId} characterId={selectedCharacterId} />
+      )}
+
     </RequireDiscord>
   );
 }
 
+
+// ============================================================
+// EXECUTE WILL BLOCK (staff only, embedded in Action Center)
+// ============================================================
+
+function ExecuteWillBlock({ characterId, discordId }: { characterId: string; discordId: string }) {
+  const [willInfo, setWillInfo] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const [executing, setExecuting] = useState(false);
+  const [result, setResult] = useState<any>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!characterId) { setWillInfo(null); return; }
+    setLoading(true);
+    setResult(null);
+    setError("");
+    apiFetch(`/api/wills?character_id=${characterId}`, {}, discordId)
+      .then(setWillInfo)
+      .catch((err: any) => setError(err.message || "Failed to load will."))
+      .finally(() => setLoading(false));
+  }, [characterId]);
+
+  async function execute() {
+    if (!window.confirm("Execute this will? Blueprints will transfer to the heir and this OC's blueprint assignments will be removed. This cannot be undone.")) return;
+    setExecuting(true);
+    setError("");
+    try {
+      const res = await apiFetch("/api/wills/execute", {
+        method: "POST",
+        body: JSON.stringify({ testator_id: characterId }),
+      }, discordId);
+      setResult(res);
+    } catch (err: any) {
+      setError(err.message || "Failed to execute will.");
+    } finally {
+      setExecuting(false);
+    }
+  }
+
+  if (!characterId) return <p className="muted-text" style={{ marginTop: "8px" }}>Select an OC above first.</p>;
+  if (loading) return <p className="muted-text" style={{ marginTop: "8px" }}>Loading will…</p>;
+  if (error) return <p style={{ color: "#bf6a6a", marginTop: "8px" }}>{error}</p>;
+
+  if (result) {
+    return (
+      <div style={{ background: "#0d1a0d", border: "1px solid #1e3a1e", borderRadius: "8px", padding: "14px 16px", marginTop: "8px" }}>
+        <p style={{ margin: 0, color: "#6abf80", fontWeight: 600 }}>✅ Will executed</p>
+        <p style={{ margin: "4px 0 0", fontSize: "0.86rem", color: "#9a8060" }}>
+          {result.blueprints_transferred} blueprint{result.blueprints_transferred !== 1 ? "s" : ""} transferred to <strong style={{ color: "#c8b89a" }}>{result.heir}</strong>.
+          {result.blueprints_skipped_already_owned > 0 && ` (${result.blueprints_skipped_already_owned} skipped — heir already owns them)`}
+        </p>
+      </div>
+    );
+  }
+
+  if (!willInfo?.has_will) {
+    return (
+      <div style={{ background: "#1a1208", border: "1px solid #2a1f10", borderRadius: "8px", padding: "14px 16px", marginTop: "8px" }}>
+        <p style={{ margin: 0, color: "#9a8060", fontSize: "0.88rem" }}>This OC has no will on file. No blueprints will transfer.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ background: "#1a1208", border: "1px solid #2a1f10", borderRadius: "8px", padding: "14px 16px", marginTop: "8px" }}>
+      <p style={{ margin: "0 0 4px", fontWeight: 600, color: "#c8b89a" }}>Will on file</p>
+      <p style={{ margin: "0 0 12px", fontSize: "0.86rem", color: "#9a8060" }}>
+        Heir: <strong style={{ color: "#c8b89a" }}>{willInfo.heir?.name}</strong>
+      </p>
+      <div className="actions">
+        <button onClick={execute} disabled={executing} style={{ background: "#7a2020", borderColor: "#a03030" }}>
+          <ShieldCheck size={15} /> {executing ? "Executing…" : "Execute Will"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// WILL PANEL
+// Lets a player designate an heir for their OC's blueprints.
+// Staff can execute the will from the Staff dashboard.
+// ============================================================
+
+function WillPanel({ discordId, characterId }: { discordId: string; characterId: string }) {
+  const [will, setWill] = useState<any>(null);
+  const [allChars, setAllChars] = useState<any[]>([]);
+  const [heirId, setHeirId] = useState("");
+  const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  async function load() {
+    if (!characterId || !discordId) return;
+    setLoading(true);
+    setMessage("");
+    try {
+      const [willData, charsData] = await Promise.all([
+        apiFetch(`/api/wills?character_id=${characterId}`, {}, discordId),
+        apiFetch("/api/characters", {}, discordId),
+      ]);
+      setWill(willData);
+      setHeirId(willData?.heir?.character_id || "");
+      // Filter out this OC from heir options
+      const others = (charsData.characters || charsData || []).filter(
+        (c: any) => c.character_id !== characterId && c.character_id !== characterId
+      );
+      setAllChars(others);
+    } catch (err: any) {
+      setMessage(err.message || "Failed to load will.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { load(); }, [characterId, discordId]);
+
+  async function save() {
+    if (!heirId) { setMessage("Please select an heir."); return; }
+    setSaving(true);
+    setMessage("");
+    try {
+      const result = await apiFetch("/api/wills", {
+        method: "POST",
+        body: JSON.stringify({ testator_id: characterId, heir_id: heirId }),
+      }, discordId);
+      setWill({ has_will: true, heir: result.heir });
+      setMessage(`Will saved — ${result.heir.name} is now the designated heir.`);
+    } catch (err: any) {
+      setMessage(err.message || "Failed to save will.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function clear() {
+    if (!window.confirm("Remove this OC's will? Their blueprints will have no designated heir.")) return;
+    setSaving(true);
+    setMessage("");
+    try {
+      await apiFetch("/api/wills/clear", {
+        method: "POST",
+        body: JSON.stringify({ testator_id: characterId }),
+      }, discordId);
+      setWill({ has_will: false, heir: null });
+      setHeirId("");
+      setMessage("Will cleared.");
+    } catch (err: any) {
+      setMessage(err.message || "Failed to clear will.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="card" style={{ marginTop: "16px" }}>
+      <div className="card-title-row">
+        <div>
+          <h2>Last Will & Testament</h2>
+          <p className="muted-text">
+            Designate an heir to receive this OC's blueprints upon death.
+          </p>
+        </div>
+        <button className="ghost" onClick={load} disabled={loading}>
+          <RefreshCw size={16} /> Refresh
+        </button>
+      </div>
+
+      {loading && <p className="muted-text">Loading…</p>}
+
+      {!loading && (
+        <>
+          {/* Current will status */}
+          {will?.has_will ? (
+            <div style={{
+              background: "#0d1a0d",
+              border: "1px solid #1e3a1e",
+              borderRadius: "8px",
+              padding: "14px 16px",
+              marginBottom: "16px",
+              display: "flex",
+              alignItems: "center",
+              gap: "10px",
+            }}>
+              <span style={{ fontSize: "1.3rem" }}>📜</span>
+              <div>
+                <p style={{ margin: 0, fontWeight: 600, color: "#a8d8a8" }}>
+                  Will on file
+                </p>
+                <p style={{ margin: 0, fontSize: "0.86rem", color: "#9a8060" }}>
+                  Blueprints will pass to <strong style={{ color: "#c8b89a" }}>{will.heir?.name}</strong> upon death.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div style={{
+              background: "#1a1208",
+              border: "1px solid #2a1f10",
+              borderRadius: "8px",
+              padding: "14px 16px",
+              marginBottom: "16px",
+            }}>
+              <p style={{ margin: 0, color: "#9a8060", fontSize: "0.88rem" }}>
+                No will on file. Blueprints will not transfer if this OC dies.
+              </p>
+            </div>
+          )}
+
+          {/* Heir selector */}
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "12px" }}>
+            <label style={{ fontSize: "0.82rem", textTransform: "uppercase", letterSpacing: "0.06em", color: "#6a5030", fontWeight: 600 }}>
+              Designate Heir
+            </label>
+            <select
+              value={heirId}
+              onChange={(e) => setHeirId(e.target.value)}
+              style={{ width: "100%" }}
+            >
+              <option value="">— Select an OC —</option>
+              {allChars.map((c: any) => (
+                <option key={c.character_id} value={c.character_id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {message && (
+            <p style={{ fontSize: "0.86rem", color: message.startsWith("Will saved") || message.startsWith("Will cleared") ? "#6abf80" : "#bf6a6a", marginBottom: "8px" }}>
+              {message}
+            </p>
+          )}
+
+          <div className="actions">
+            {will?.has_will && (
+              <button className="ghost" onClick={clear} disabled={saving}>
+                Clear Will
+              </button>
+            )}
+            <button onClick={save} disabled={saving || !heirId}>
+              {saving ? "Saving…" : will?.has_will ? "Update Will" : "Set Will"}
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
 
 // ============================================================
 // LOADOUTS DASHBOARD
@@ -8059,6 +8314,7 @@ function StaffQueue({ discordId }: { discordId: string }) {
                 <option value="grant_custom_skill">Grant Hidden Custom Skill</option>
                 <option value="grant_custom_trait">Grant Hidden Custom Trait</option>
                                 <option value="trait_grant_only">Grant / Remove Trait Only</option>
+                <option value="execute_will">Execute Will (OC Death)</option>
                 </select>
             </label>
 
@@ -8266,14 +8522,19 @@ function StaffQueue({ discordId }: { discordId: string }) {
                 <label><span>Description</span><textarea rows={2} value={maintenanceForm.custom_description} onChange={(event) => setMaintenanceForm((current) => ({ ...current, custom_description: event.target.value }))} placeholder="Optional staff-facing note/description." /></label>
               </>
             ) : null}
-            {maintenanceForm.action !== "trait_grant_only" ? (
+            {/* Execute Will block — standalone, skips the shared reason/submit */}
+            {maintenanceForm.action === "execute_will" ? (
+              <ExecuteWillBlock characterId={maintenanceForm.character_id} discordId={discordId} />
+            ) : null}
+
+            {maintenanceForm.action !== "trait_grant_only" && maintenanceForm.action !== "execute_will" ? (
 
             <label>
               <span>Staff Reason</span>
               <textarea rows={3} value={maintenanceForm.reason} onChange={(event) => setMaintenanceForm((current) => ({ ...current, reason: event.target.value }))} placeholder="Required. Example: correcting discounted cost, wrong skill assigned, restricted lore approval." />
             </label>
             ) : null}
-            {maintenanceForm.action !== "trait_grant_only" ? (
+            {maintenanceForm.action !== "trait_grant_only" && maintenanceForm.action !== "execute_will" ? (
 
             <div className="actions"><button onClick={runMaintenanceAction}><ShieldCheck size={16} /> Run Selected Action</button></div>
             ) : null}
