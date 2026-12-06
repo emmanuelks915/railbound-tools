@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import WeatherDashboard from "./components/WeatherDashboard";
+import CraftingDashboard from "./components/CraftingDashboard";
 import GettingStartedDashboard from "./components/GettingStartedDashboard";
 import LandingPage from "./components/LandingPage";
 import "./landing.css";
 import { createRoot } from "react-dom/client";
-import { BookOpen, Calculator, Check, ClipboardList, CloudLightning, Edit, Eye, EyeOff, Home, Package, Plus, RefreshCw, Save, Search, Send, ShieldCheck, ShoppingCart, Sparkles, Store, Trash2, UserRound, X, Users } from "lucide-react";
+import { BookOpen, Calculator, Check, ClipboardList, CloudLightning, Edit, Eye, EyeOff, Hammer, Home, Package, Plus, RefreshCw, Save, Search, Send, ShieldCheck, ShoppingCart, Sparkles, Store, Trash2, UserRound, X, Users } from "lucide-react";
 import "./styles.css";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
@@ -25,7 +26,7 @@ type CoreStats = {
   mana: number;
 };
 
-type Tab = "home" | "getting_started" | "activity" | "planner" | "oc" | "inventory" | "shops" | "skills" | "rp" | "missions" | "companion" | "staff" | "beast_skills" | "combat" | "registry" | "register" | "manage_oc" | "qa" | "shop_owner" | "loadouts" | "weather";
+type Tab = "home" | "getting_started" | "activity" | "planner" | "oc" | "inventory" | "shops" | "skills" | "crafting" | "rp" | "missions" | "companion" | "staff" | "beast_skills" | "combat" | "registry" | "register" | "manage_oc" | "qa" | "shop_owner" | "loadouts" | "weather";
 
 const STAT_LABELS: Record<keyof CoreStats, string> = {
   strength: "Strength",
@@ -167,6 +168,7 @@ function App() {
 
     ["planner", Calculator, "XP Planner"],
     ["skills", Sparkles, "Skills"],
+    ["crafting", Hammer, "Crafting"],
     ["inventory", Package, "Inventory"],
     ["loadouts", Package, "Loadouts"],
     ["rp", ClipboardList, "RP Hub"],
@@ -293,6 +295,7 @@ return (
         />
       )}
       {tab === "skills" && <SkillsDashboard discordId={discordId} selectedCharacterId={selectedCharacterId} setSelectedCharacterId={setSelectedCharacterId} />}
+      {tab === "crafting" && <CraftingDashboard discordId={discordId} selectedCharacterId={selectedCharacterId} setSelectedCharacterId={setSelectedCharacterId} apiFetch={apiFetch} CharacterSelect={CharacterSelect} RequireDiscord={RequireDiscord} />}
       {tab === "rp" && <RpHubDashboard discordId={discordId} selectedCharacterId={selectedCharacterId} setSelectedCharacterId={setSelectedCharacterId} />}
       {tab === "missions" && <MissionBoardDashboard discordId={discordId} selectedCharacterId={selectedCharacterId} setSelectedCharacterId={setSelectedCharacterId} />}
       {tab === "companion" && <CompanionDashboard discordId={discordId} selectedCharacterId={selectedCharacterId} setSelectedCharacterId={setSelectedCharacterId} />}

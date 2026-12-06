@@ -8,6 +8,7 @@ from app.routes import (
     loadouts,
     characters,
     combat,
+    crafting,
     dashboard,
     inventory,
     skills,
@@ -83,6 +84,7 @@ app.include_router(source_beast_skills.router)
 app.include_router(weather.router)
 app.include_router(weather_cron.router)
 app.include_router(staff_tasks.router)
+app.include_router(crafting.router)
 app.include_router(weapon_status.router)
 
 
